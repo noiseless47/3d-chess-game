@@ -20,12 +20,12 @@ namespace Exploder
     {
         public void Initialize(ExploderObject exploder)
         {
-            if (initialized)
+            if (initialized && frameWatch != null && explosionWatch != null && parameters != null && tasks != null)
             {
                 return;
             }
 
-            initialized = true;
+            initialized = false;
             parameters = new ExploderParams(exploder);
 
             // init pool
@@ -69,6 +69,7 @@ namespace Exploder
             PreAllocateBuffers();
 
             audioSource = gameObject.AddComponent<AudioSource>();
+            initialized = true;
         }
 
 		public void Enqueue(ExploderObject exploderObject, ExploderObject.OnExplosion callback, bool crack, params GameObject[] obj)
@@ -168,6 +169,18 @@ namespace Exploder
         {
             if (!initialized) return;
 
+            // Unity can reload assemblies while an Exploder instance remains alive. Runtime-only
+            // objects such as Stopwatch are not restored by that reload, so rebuild the core once.
+            if (frameWatch == null || explosionWatch == null || parameters == null || tasks == null)
+            {
+                initialized = false;
+                var exploder = FindAnyObjectByType<ExploderObject>();
+                if (exploder == null) return;
+
+                Initialize(exploder);
+                if (!initialized) return;
+            }
+
             frameWatch.Reset();
             frameWatch.Start();
 
@@ -212,6 +225,8 @@ namespace Exploder
         public override void OnDestroy()
         {
             base.OnDestroy();
+
+            if (tasks == null) return;
 
             foreach (var task in tasks)
             {

@@ -20,7 +20,7 @@ public class EditorFragmentObject : UnityEditor.Editor
 
         if (fragment)
         {
-            exploder = GameObject.FindObjectOfType<ExploderObject>();
+            exploder = UnityEngine.Object.FindAnyObjectByType<ExploderObject>();
 
             if (exploder)
             {

@@ -100,13 +100,13 @@ public class ObjectPool : MonoBehaviour {
         
         return ChessPiece;
     }
-    
+
     public GameObject GetPooledObject(List<GameObject> pooledObjects)
     {
         return pooledObjects.Find(pooledObject => !pooledObject.activeInHierarchy);
     }
     
-    void Start()
+    void Awake()
     {
         _materialManager = GetComponent<MaterialManager>();
         

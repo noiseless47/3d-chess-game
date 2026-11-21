@@ -56,7 +56,7 @@ namespace ChessModel
         public ChessType Type { get; set; }
         public ChessColor Color { get; }
         public int Position { get; private set; }
-        public int Value { get; }
+        public int Value => Type.Value();
 
         private static ChessBoard Board => ChessBoard.Instance;
 
@@ -65,12 +65,11 @@ namespace ChessModel
             Color = color;
             Position = position;
             Type = type;
-            Value = type.Value();
         }
 
         public List<Move> GetLegalMoves()
         {
-            var list = GetPseudoMoves();
+            var list = GetPseudoMoves().Where(move => move.EatenPiece.Type != ChessType.King).ToList();
             list = list.Where(move =>
             {
                 Board.Play(move, true);
@@ -79,29 +78,29 @@ namespace ChessModel
                 return !isCheck;
             }).ToList();
 
-            if (Board.IsCheck(Color))
-                list.RemoveAll(move =>
-                {
-                    if (Color == ChessColor.White)
-                        return move.StartPosition == 4 && (move.EndPosition == 2 || move.EndPosition == 6);
-                    return move.StartPosition == 60 && (move.EndPosition == 58 || move.EndPosition == 62);
-                });
-            if (Board.IsThreatening(61, Board.NextToPlay.Reverse()))
-                list.RemoveAll(move =>
-                    move.EndPosition == 62 && move.StartPosition == 60 && move.Piece.Type == ChessType.King);
-            if (Board.IsThreatening(59, Board.NextToPlay.Reverse()))
-                list.RemoveAll(move =>
-                    move.EndPosition == 58 && move.StartPosition == 60 && move.Piece.Type == ChessType.King);
-            if (Board.IsThreatening(5, Board.NextToPlay.Reverse()))
-                list.RemoveAll(move =>
-                    move.EndPosition == 6 && move.StartPosition == 4 && move.Piece.Type == ChessType.King);
-            if (Board.IsThreatening(3, Board.NextToPlay.Reverse()))
-                list.RemoveAll(move =>
-                    move.EndPosition == 2 && move.StartPosition == 4 && move.Piece.Type == ChessType.King);
             return list;
         }
 
-        public List<Move> GetPseudoMoves()
+        public List<Move> GetAttackingMoves()
+        {
+            if (Type == ChessType.Pawn)
+            {
+                int direction = Color == ChessColor.White ? 1 : -1;
+                int targetRow = Row + direction;
+                var attacks = new List<Move>(2);
+                if (targetRow < 0 || targetRow > 7)
+                    return attacks;
+                if (Column > 0)
+                    attacks.Add(new Move(Position, targetRow * 8 + Column - 1, this, Board.GetPiece(targetRow * 8 + Column - 1)));
+                if (Column < 7)
+                    attacks.Add(new Move(Position, targetRow * 8 + Column + 1, this, Board.GetPiece(targetRow * 8 + Column + 1)));
+                return attacks;
+            }
+
+            return GetPseudoMoves(false);
+        }
+
+        public List<Move> GetPseudoMoves(bool includeCastling = true)
         {
             var legalPlacements = new List<int>();
             var legalMoves = new List<Move>();
@@ -227,25 +226,37 @@ namespace ChessModel
                     if (Column != 0 && Row != 0) Check((Row - 1) * 8 + Column - 1);
                     if (Column != 7 && Row != 0) Check((Row - 1) * 8 + Column + 1);
 
-                    switch (Color)
+                    if (includeCastling) switch (Color)
                     {
                         case ChessColor.Black:
-                            if (Board.BlackLeftCastle && Board.IsEmpty(57)
+                            if (Board.BlackLeftCastle && Board.GetPiece(60).Type == ChessType.King &&
+                                Board.GetPiece(56).Type == ChessType.Rook && Board.GetPiece(56).Color == Color &&
+                                !Board.IsCheck(Color) && !Board.IsThreatening(59, Color.Reverse()) &&
+                                !Board.IsThreatening(58, Color.Reverse()) && Board.IsEmpty(57)
                                                       && Board.IsEmpty(58)
                                                       && Board.IsEmpty(59))
                                 legalPlacements.Add(58);
 
-                            if (Board.BlackRightCastle && Board.IsEmpty(61)
+                            if (Board.BlackRightCastle && Board.GetPiece(60).Type == ChessType.King &&
+                                Board.GetPiece(63).Type == ChessType.Rook && Board.GetPiece(63).Color == Color &&
+                                !Board.IsCheck(Color) && !Board.IsThreatening(61, Color.Reverse()) &&
+                                !Board.IsThreatening(62, Color.Reverse()) && Board.IsEmpty(61)
                                                        && Board.IsEmpty(62))
                                 legalPlacements.Add(62);
                             break;
                         case ChessColor.White:
-                            if (Board.WhiteLeftCastle && Board.IsEmpty(1)
+                            if (Board.WhiteLeftCastle && Board.GetPiece(4).Type == ChessType.King &&
+                                Board.GetPiece(0).Type == ChessType.Rook && Board.GetPiece(0).Color == Color &&
+                                !Board.IsCheck(Color) && !Board.IsThreatening(3, Color.Reverse()) &&
+                                !Board.IsThreatening(2, Color.Reverse()) && Board.IsEmpty(1)
                                                       && Board.IsEmpty(2)
                                                       && Board.IsEmpty(3))
                                 legalPlacements.Add(2);
 
-                            if (Board.WhiteRightCastle && Board.IsEmpty(5)
+                            if (Board.WhiteRightCastle && Board.GetPiece(7).Type == ChessType.Rook &&
+                                Board.GetPiece(7).Color == Color && !Board.IsCheck(Color) &&
+                                !Board.IsThreatening(5, Color.Reverse()) && !Board.IsThreatening(6, Color.Reverse()) &&
+                                Board.IsEmpty(5)
                                                        && Board.IsEmpty(6))
                                 legalPlacements.Add(6);
                             break;

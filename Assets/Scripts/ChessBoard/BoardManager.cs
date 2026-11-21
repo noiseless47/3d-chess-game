@@ -13,8 +13,19 @@ public class BoardManager : MonoBehaviour{
     private ObjectPool _objectPool;
     public PromotionUIScript _promotionScript;
     public EndGameUI EndGameUI;
+    [SerializeField, Min(1f)] private float startingClockMinutes = 10f;
+    [SerializeField, Min(0f)] private float startingClockIncrementSeconds;
+    public float StartingClockMinutes => startingClockMinutes;
+    public int StartingClockIncrementSeconds => Mathf.RoundToInt(startingClockIncrementSeconds);
+
+    public void SetTimeControl(float minutes, int incrementSeconds)
+    {
+        startingClockMinutes = Mathf.Clamp(minutes, 1f / 60f, 1440f);
+        startingClockIncrementSeconds = Mathf.Clamp(incrementSeconds, 0, 3600);
+    }
 
     private ChessBoard _chessBoard;
+    private GameHUD _gameHUD;
 
     private Dictionary<ChessColor, Player.Player> _players;
 
@@ -25,11 +36,14 @@ public class BoardManager : MonoBehaviour{
     
     public bool playing { get; set; }
     private bool paused;
+    private bool _advanceTurnPending;
 
     public GameObject whiteCam;
     public GameObject menuCam;
 
     private Dictionary<Piece, GameObject> _map;
+    private Move _pendingPromotionMove;
+    private bool _promotionPending;
 
     // Online multiplayer gating: when true, only allow localHumanColor to move
     [NonSerialized] public bool onlineMultiplayer = false;
@@ -43,6 +57,13 @@ public class BoardManager : MonoBehaviour{
 
         _chessBoard = new ChessBoard(this);
         _chessBoard.Rock += RockDone;
+
+        _gameHUD = GetComponent<GameHUD>();
+        if (_gameHUD == null)
+            _gameHUD = gameObject.AddComponent<GameHUD>();
+        _gameHUD.Initialize(_chessBoard, startingClockMinutes);
+        _gameHUD.OnFlagFall += HandleClockExpired;
+        _gameHUD.OnBoardViewToggleRequested += SwapCam;
         
         _map = new Dictionary<Piece, GameObject>(32);
 
@@ -51,6 +72,7 @@ public class BoardManager : MonoBehaviour{
 
         playing = false;
         paused = true;
+        _advanceTurnPending = false;
 
         _legalMoves = new List<Move>();
         
@@ -67,12 +89,16 @@ public class BoardManager : MonoBehaviour{
 
     private void SwapCam()
     {
-        whiteCam.SetActive(!whiteCam.activeInHierarchy);
+        if (whiteCam != null)
+            whiteCam.SetActive(!whiteCam.activeInHierarchy);
     }
 
     public void RestartGame()
     {
         _chessBoard.InitializeBoard();
+        _gameHUD.BeginMatch(startingClockMinutes, onlineMultiplayer, StartingClockIncrementSeconds);
+        if (onlineMultiplayer)
+            _gameHUD.UseServerClock();
         
         FragmentPool.Instance.DeactivateFragments();
         FragmentPool.Instance.DestroyFragments();
@@ -82,6 +108,8 @@ public class BoardManager : MonoBehaviour{
         {
                 piece.Value.SetActive(false);
         }
+        _promotionPending = false;
+        _pendingPromotionMove = null;
 
         _humainPlayer = false;
         _legalMoves.Clear();
@@ -95,9 +123,12 @@ public class BoardManager : MonoBehaviour{
             GameObject gameObjectPiece = createPieceOnPlacement(piece.Type, piece.Color, piece.Position);
             var piecePieces = gameObjectPiece.GetComponent<PiecePieces>();
             if (piecePieces != null) piecePieces.ResetMovement();
+            if (piece.Color == ChessColor.Black) gameObjectPiece.transform.Rotate(0f, 180f, 0f);
             _map.Add(piece, gameObjectPiece);
         }
         playing = true;
+        paused = false;
+        _advanceTurnPending = false;
     }
 
     public void InitialisePlay(Dictionary<ChessColor, Player.Player> players)
@@ -108,11 +139,15 @@ public class BoardManager : MonoBehaviour{
         }
 
         _players = players;
+        _gameHUD.BeginMatch(startingClockMinutes, onlineMultiplayer, StartingClockIncrementSeconds);
         
         menuCam.SetActive(false);
-        GetComponent<AudioSource>().Play();
+        AudioSource matchAudio = GetComponent<AudioSource>();
+        if (matchAudio != null && matchAudio.enabled && matchAudio.gameObject.activeInHierarchy)
+            matchAudio.Play();
         playing = true;
         paused = true;
+        _advanceTurnPending = false;
 
         // In online multiplayer, pin camera to local player color
         if (onlineMultiplayer)
@@ -136,6 +171,22 @@ public class BoardManager : MonoBehaviour{
 
     // Raised whenever a local human move is made (after applying to board)
     public event Action<Move> OnLocalMoveMade;
+    public event Action<Move, ChessType> OnLocalMoveMadeWithPromotion;
+
+    private void NotifyLocalMoveMade(Move move)
+    {
+        bool isPromotion = move.Piece.Type == ChessType.Pawn &&
+                           (move.EndPosition / 8 == 0 || move.EndPosition / 8 == 7);
+        if (isPromotion)
+        {
+            _pendingPromotionMove = move;
+        }
+        else
+        {
+            OnLocalMoveMade?.Invoke(move);
+            OnLocalMoveMadeWithPromotion?.Invoke(move, ChessType.None);
+        }
+    }
 
     public void ClickTile(int placement)
     {
@@ -155,11 +206,16 @@ public class BoardManager : MonoBehaviour{
             {
                 var move = _legalMoves[0];
                 _humainPlayer = false;
+                RegisterCapture(move);
                 _chessBoard.Play(move);
                 MovePiece(_map[move.Piece], move);
-                OnLocalMoveMade?.Invoke(move);
+                NotifyLocalMoveMade(move);
+                if (!_promotionPending)
+                    AddLocalIncrement(move.Piece.Color);
                 _legalMoves.Clear();
                 _firstClick = true;
+                if (!_promotionPending)
+                    _advanceTurnPending = true;
             }
             else
             {
@@ -178,7 +234,7 @@ public class BoardManager : MonoBehaviour{
 
     public void NextTurn()
     {
-        if (paused)
+        if (paused || _promotionPending)
         {
             return;
         }
@@ -196,9 +252,14 @@ public class BoardManager : MonoBehaviour{
         else
         {
             var move = currentPlayer.GetDesiredMove();
+            RegisterCapture(move);
             _chessBoard.Play(move);
             MovePiece(_map[move.Piece], move);
-            OnLocalMoveMade?.Invoke(move);
+            NotifyLocalMoveMade(move);
+            if (!_promotionPending)
+                AddLocalIncrement(move.Piece.Color);
+            if (!_promotionPending)
+                _advanceTurnPending = true;
         }
     }
 
@@ -215,11 +276,104 @@ public class BoardManager : MonoBehaviour{
             paused = true;
         }
 
+        if (playing && !paused && _advanceTurnPending)
+        {
+            _advanceTurnPending = false;
+            NextTurn();
+        }
+
         if (Input.GetKeyDown(KeyCode.Space))
         {
             SwapCam();       
             //Debug.Log(_chessBoard.GetEvaluationScore());
         }
+
+        if (_gameHUD != null && _chessBoard != null)
+            _gameHUD.Tick(Time.deltaTime, playing && !paused,
+                _promotionPending && _pendingPromotionMove != null
+                    ? _pendingPromotionMove.Piece.Color
+                    : _chessBoard.NextToPlay);
+    }
+
+    private void HandleClockExpired(ChessColor flaggedColor)
+    {
+        if (!playing)
+            return;
+
+        playing = false;
+        paused = true;
+        var winner = flaggedColor.Reverse();
+        if (_chessBoard.HasMatingMaterial(winner))
+        {
+            _gameHUD.Finish($"{winner.ToString().ToUpperInvariant()} WINS ON TIME");
+            EndGameUI.EndGameWin(winner);
+        }
+        else
+        {
+            _gameHUD.Finish("DRAW ON TIME · INSUFFICIENT MATERIAL");
+            EndGameUI.EndGameDraw("Draw on time");
+        }
+
+        OnClockExpired?.Invoke(flaggedColor);
+    }
+
+    public event Action<ChessColor> OnClockExpired;
+
+    public void SetOnlineClock(float whiteSeconds, float blackSeconds,
+        float clockSeconds = 0f, float incrementSeconds = 0f)
+    {
+        if (_gameHUD != null)
+        {
+            _gameHUD.SetServerClock(whiteSeconds, blackSeconds);
+            if (clockSeconds > 0f)
+                _gameHUD.SetServerTimeControl(clockSeconds, incrementSeconds);
+        }
+    }
+
+    private void AddLocalIncrement(ChessColor color)
+    {
+        if (!onlineMultiplayer)
+            _gameHUD?.AddIncrement(color);
+    }
+
+    public void ShowOnlineResult(string winner, string reason)
+    {
+        playing = false;
+        paused = true;
+        if (winner == "draw")
+        {
+            _gameHUD.Finish(reason == "timeout" ? "DRAW ON TIME" : "DRAW");
+            EndGameUI.EndGameDraw(reason == "timeout" ? "Draw on time" : "Draw");
+        }
+        else
+        {
+            var winningColor = winner == "white" ? ChessColor.White : ChessColor.Black;
+            var result = reason == "timeout" ? $"{winner.ToUpperInvariant()} WINS ON TIME" :
+                $"{winner.ToUpperInvariant()} WINS";
+            _gameHUD.Finish(result);
+            EndGameUI.EndGameWin(winningColor);
+        }
+    }
+
+    public void EndGameDraw(string reason)
+    {
+        playing = false;
+        paused = true;
+        _gameHUD?.Finish("DRAW");
+        if (EndGameUI != null)
+            EndGameUI.EndGameDraw(reason);
+    }
+
+    public void HideMatchHUD()
+    {
+        if (_gameHUD != null)
+            _gameHUD.Hide();
+    }
+
+    public void SetMatchHUDVisible(bool visible)
+    {
+        if (_gameHUD != null)
+            _gameHUD.SetVisible(visible);
     }
 
     private void RockDone(object sender, Move move)
@@ -228,7 +382,7 @@ public class BoardManager : MonoBehaviour{
     }
 
     // Apply a remote move coming from the server
-    public void ApplyRemoteMove(int startPosition, int endPosition)
+    public void ApplyRemoteMove(int startPosition, int endPosition, ChessType promotionType = ChessType.Queen)
     {
         var piece = _chessBoard.Board[startPosition];
         if (piece == null || piece.Type == ChessType.None)
@@ -237,55 +391,114 @@ public class BoardManager : MonoBehaviour{
         var move = legal.FirstOrDefault(m => m.EndPosition == endPosition);
         if (move == null)
         {
-            // Fallback: attempt direct switch without effects (best effort)
-            _chessBoard.Play(new Move(startPosition, endPosition, piece, _chessBoard.Board[endPosition]));
-            MovePiece(_map[piece], new Move(startPosition, endPosition, piece, _chessBoard.Board[endPosition]));
+            Debug.LogWarning($"Rejected illegal remote chess move {startPosition} -> {endPosition}.");
             return;
         }
-        _chessBoard.Play(move);
+        bool isPromotion = piece.Type == ChessType.Pawn && (endPosition / 8 == 0 || endPosition / 8 == 7);
+        RegisterCapture(move);
+        _chessBoard.Play(move, false, isPromotion ? promotionType : ChessType.None);
         MovePiece(_map[move.Piece], move);
+        if (isPromotion)
+            QueuePromotionVisual(piece, promotionType);
+    }
+
+    private void RegisterCapture(Move move)
+    {
+        if (move?.EatenPiece == null || move.EatenPiece.Type == ChessType.None)
+            return;
+        _gameHUD?.AddCapturedPiece(move.EatenPiece.Color, move.EatenPiece.Type);
+    }
+
+    private void QueuePromotionVisual(Piece piece, ChessType promotionType)
+    {
+        StartCoroutine(PromoteVisualAfterMove(piece, promotionType));
+    }
+
+    private IEnumerator PromoteVisualAfterMove(Piece piece, ChessType promotionType)
+    {
+        var pieceObject = _map[piece];
+        var piecePieces = pieceObject.GetComponent<PiecePieces>();
+        if (piecePieces != null)
+            yield return new WaitUntil(() => piecePieces._arrived);
+        pieceObject.SetActive(false);
+        _map[piece] = _objectPool.getPooledPiece(promotionType, piece.Color,
+            _tileManager.getCoordinatesByTilePlacement(piece.Position));
     }
 
     public void Promotion(Piece piece)
     {
+        _promotionPending = true;
         StartCoroutine(PromotionWait(piece));
-        playing = false;
     }
 
     private IEnumerator PromotionWait(Piece piece)
     {
-        yield return new WaitForSeconds(1f);
-        yield return new WaitUntil(() => _map[piece].GetComponent<PiecePieces>()._arrived);
-        if (_players[_chessBoard.NextToPlay.Reverse()] == null)
+        _humainPlayer = false;
+        _legalMoves.Clear();
+        _tileManager.updateLegalMoves(_legalMoves);
+
+        yield return null;
+        if (!_map.TryGetValue(piece, out GameObject pawnObject) || pawnObject == null)
         {
-            _promotionScript.show(piece);
+            GivePromotion(piece, ChessType.Queen);
+            yield break;
         }
-        else GivePromotion(piece, ChessType.Queen);
+
+        PiecePieces animation = pawnObject.GetComponent<PiecePieces>();
+        if (animation != null)
+            yield return new WaitUntil(() => animation == null || animation._arrived);
+
+        if (_players != null && _players.TryGetValue(piece.Color, out Player.Player promotingPlayer) &&
+            promotingPlayer != null)
+        {
+            GivePromotion(piece, ChessType.Queen);
+            yield break;
+        }
+
+        if (_promotionScript != null)
+            _promotionScript.show(piece);
+        else
+            GivePromotion(piece, ChessType.Queen);
     }
 
     public void GivePromotion(Piece piece, ChessType chessType)
     {
-        switch (chessType)
-        {
-            case ChessType.Bishop:
-                _map[piece].SetActive(false);
-                _map[piece] = _objectPool.getPooledPiece(ChessType.Bishop, piece.Color, _tileManager.getCoordinatesByTilePlacement(piece.Position));
-                break;
-            case ChessType.Rook:
-                _map[piece].SetActive(false);
-                _map[piece] = _objectPool.getPooledPiece(ChessType.Rook, piece.Color, _tileManager.getCoordinatesByTilePlacement(piece.Position));
-                break;
-            case ChessType.Queen:
-                _map[piece].SetActive(false);
-                _map[piece] = _objectPool.getPooledPiece(ChessType.Queen, piece.Color, _tileManager.getCoordinatesByTilePlacement(piece.Position));
-                break;
-            case ChessType.Knight:
-                _map[piece].SetActive(false);
-                _map[piece] = _objectPool.getPooledPiece(ChessType.Knight, piece.Color, _tileManager.getCoordinatesByTilePlacement(piece.Position));
-                break;
-        }
+        if (piece == null || !_map.TryGetValue(piece, out GameObject pawnObject) || pawnObject == null)
+            return;
+        if (chessType != ChessType.Bishop && chessType != ChessType.Rook &&
+            chessType != ChessType.Queen && chessType != ChessType.Knight)
+            chessType = ChessType.Queen;
+
+        pawnObject.SetActive(false);
+        _map[piece] = _objectPool.getPooledPiece(chessType, piece.Color,
+            _tileManager.getCoordinatesByTilePlacement(piece.Position));
+
+        bool isCompletingLocalPromotion = _pendingPromotionMove != null && _pendingPromotionMove.Piece == piece;
         _chessBoard.PromotePawn(piece, chessType);
+        if (isCompletingLocalPromotion)
+            _chessBoard.CompletePendingPromotion();
+        _tileManager.updateLegalMoves(new List<Move>());
+        _promotionPending = false;
+
+        if (isCompletingLocalPromotion)
+        {
+            AddLocalIncrement(piece.Color);
+            var promotedMove = _pendingPromotionMove;
+            _pendingPromotionMove = null;
+            _chessBoard.EvaluateGameEnd(promotedMove.Piece);
+            OnLocalMoveMade?.Invoke(promotedMove);
+            OnLocalMoveMadeWithPromotion?.Invoke(promotedMove, chessType);
+            if (_chessBoard.IsCheckMate || _chessBoard.IsDraw())
+            {
+                playing = false;
+                paused = true;
+                return;
+            }
+        }
+
         playing = true;
+        paused = false;
+        NextTurn();
     }
 
     public void EndGameWin(ChessColor color, Piece piece)
@@ -301,6 +514,7 @@ public class BoardManager : MonoBehaviour{
     private IEnumerator EndGameWin2(ChessColor color, Piece piece)
     {
         playing = false;
+        _gameHUD.Finish($"{color.ToString().ToUpperInvariant()} WINS");
         yield return new WaitForSeconds(1f);
         
         PiecePieces piecePieces = _map[piece].GetComponent<PiecePieces>();
@@ -315,6 +529,7 @@ public class BoardManager : MonoBehaviour{
     private IEnumerator EndGameNull2(Piece piece)
     {
         playing = false;
+        _gameHUD.Finish("DRAW");
         yield return new WaitForSeconds(1f);
         
         PiecePieces piecePieces = _map[piece].GetComponent<PiecePieces>();

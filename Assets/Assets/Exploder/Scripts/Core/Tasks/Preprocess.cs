@@ -76,7 +76,7 @@ namespace Exploder
             {
                 if (core.parameters.DontUseTag)
                 {
-                    var objs = Object.FindObjectsOfType(typeof(Explodable));
+                    var objs = Object.FindObjectsByType<Explodable>();
                     objects = new List<GameObject>(objs.Length);
 
                     foreach (var o in objs)

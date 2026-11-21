@@ -24,7 +24,8 @@ public class NetworkMultiplayerManager : MonoBehaviour
         }
         if (boardManager != null)
         {
-            boardManager.OnLocalMoveMade += HandleLocalMoveMade;
+            boardManager.OnLocalMoveMadeWithPromotion += HandleLocalMoveMade;
+            boardManager.OnClockExpired += HandleClockExpired;
         }
     }
 
@@ -37,17 +38,19 @@ public class NetworkMultiplayerManager : MonoBehaviour
         }
         if (boardManager != null)
         {
-            boardManager.OnLocalMoveMade -= HandleLocalMoveMade;
+            boardManager.OnLocalMoveMadeWithPromotion -= HandleLocalMoveMade;
+            boardManager.OnClockExpired -= HandleClockExpired;
         }
     }
 
     /// <summary>
     /// Create a new online game (Host)
     /// </summary>
-    public void CreateOnlineGame(string color)
+    public void CreateOnlineGame(string color, float clockMinutes = 10f, int incrementSeconds = 0)
     {
         playerColor = color;
-        networkClient.CreateGame(OnGameCreated);
+        ConfigureOnlineBoard(color);
+        networkClient.CreateGame(OnGameCreated, clockMinutes * 60f, incrementSeconds);
     }
 
     private void OnGameCreated(string newGameId)
@@ -67,7 +70,16 @@ public class NetworkMultiplayerManager : MonoBehaviour
     {
         gameId = gameIdToJoin;
         playerColor = color;
+        ConfigureOnlineBoard(color);
         networkClient.JoinGame(gameId, color);
+    }
+
+    private void ConfigureOnlineBoard(string color)
+    {
+        if (boardManager == null)
+            return;
+        boardManager.onlineMultiplayer = true;
+        boardManager.localHumanColor = color == "white" ? ChessColor.White : ChessColor.Black;
     }
     
     /// <summary>
@@ -80,7 +92,6 @@ public class NetworkMultiplayerManager : MonoBehaviour
     
     private IEnumerator JoinWithAutoColorCoroutine(string gameIdToJoin, System.Action<bool> onJoined)
     {
-        bool joined = false;
         GameStateData stateData = null;
         
         Debug.Log($"🔍 Step 1: Querying game state for {gameIdToJoin}...");
@@ -142,7 +153,11 @@ public class NetworkMultiplayerManager : MonoBehaviour
     private void HandleGameStateChanged(GameStateData gameState)
     {
         lastGameState = gameState;
-        
+        // Keep the displayed clocks synchronized with the server's authoritative clock.
+        if (boardManager != null)
+            boardManager.SetOnlineClock(gameState.white_time_seconds, gameState.black_time_seconds,
+                gameState.clock_seconds, gameState.increment_seconds);
+
         // Check if game is ready (both players joined)
         if (gameState.game_status == "active")
         {
@@ -153,8 +168,10 @@ public class NetworkMultiplayerManager : MonoBehaviour
                 boardManager.onlineMultiplayer = true;
                 boardManager.localHumanColor = (playerColor == "white") ? ChessColor.White : ChessColor.Black;
             }
-            ApplyServerMoves(gameState);
         }
+
+        if (gameState.game_status == "active" || gameState.game_status == "finished")
+            ApplyServerMoves(gameState);
         
         // Check for game end
         if (gameState.game_status == "finished")
@@ -184,17 +201,40 @@ public class NetworkMultiplayerManager : MonoBehaviour
                 Debug.LogWarning($"⚠️ Could not parse server move: {m.from}->{m.to}");
                 continue;
             }
-            boardManager.ApplyRemoteMove(fromIdx, toIdx);
+            var promotionType = ParsePromotion(m.promotion);
+            boardManager.ApplyRemoteMove(fromIdx, toIdx, promotionType);
         }
         lastAppliedMoveCount = state.move_count;
     }
 
-    private void HandleLocalMoveMade(ChessModel.Move move)
+    private void HandleLocalMoveMade(ChessModel.Move move, ChessType promotionType)
     {
         // Convert indices to algebraic squares and send to server
         string from = IndexToSquare(move.StartPosition);
         string to = IndexToSquare(move.EndPosition);
-        SendMove(from, to, null);
+        SendMove(from, to, promotionType == ChessType.None ? null : PromotionCode(promotionType));
+    }
+
+    private static ChessType ParsePromotion(string promotion)
+    {
+        switch (promotion?.ToLowerInvariant())
+        {
+            case "r": return ChessType.Rook;
+            case "b": return ChessType.Bishop;
+            case "n": return ChessType.Knight;
+            default: return ChessType.Queen;
+        }
+    }
+
+    private static string PromotionCode(ChessType promotionType)
+    {
+        switch (promotionType)
+        {
+            case ChessType.Rook: return "r";
+            case ChessType.Bishop: return "b";
+            case ChessType.Knight: return "n";
+            default: return "q";
+        }
     }
 
     private static int SquareToIndex(string square)
@@ -275,7 +315,17 @@ public class NetworkMultiplayerManager : MonoBehaviour
     private void OnGameEnded(GameStateData gameState)
     {
         networkClient.StopPolling();
+        if (boardManager != null)
+            boardManager.ShowOnlineResult(gameState.winner, gameState.reason);
         // Notify BoardManager or UI to show end game screen
+    }
+
+    private void HandleClockExpired(ChessColor flaggedColor)
+    {
+        if (!boardManager.onlineMultiplayer || networkClient == null || string.IsNullOrEmpty(gameId))
+            return;
+        string winner = flaggedColor == ChessColor.White ? "black" : "white";
+        networkClient.EndGame(winner, "timeout");
     }
 
     /// <summary>

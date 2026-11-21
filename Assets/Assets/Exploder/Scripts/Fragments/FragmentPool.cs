@@ -205,7 +205,7 @@ namespace Exploder
 
                 GameObject fragmentPrefab = null;
 
-                var fragmentInScene = GameObject.FindObjectOfType<Fragment>();
+                var fragmentInScene = FindAnyObjectByType<Fragment>();
 
                 if (fragmentInScene)
                 {

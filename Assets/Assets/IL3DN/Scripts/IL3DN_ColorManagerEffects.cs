@@ -33,12 +33,12 @@
             colors = new List<ColorProperty>();
 #if UNITY_EDITOR
             Shader shader = material.shader;
-            int nrOfProperties = UnityEditor.ShaderUtil.GetPropertyCount(shader);
+            int nrOfProperties = shader.GetPropertyCount();
             for (int i = 0; i < nrOfProperties; i++)
             {
-                if (UnityEditor.ShaderUtil.GetPropertyType(shader, i) == UnityEditor.ShaderUtil.ShaderPropertyType.Color)
+                if (shader.GetPropertyType(i) == UnityEngine.Rendering.ShaderPropertyType.Color)
                 {
-                    string propertyName = UnityEditor.ShaderUtil.GetPropertyName(shader, i);
+                    string propertyName = shader.GetPropertyName(i);
                     Color color = material.GetColor(propertyName);
                     Debug.Log(propertyName + " " + color);
                     colors.Add(new ColorProperty(color, propertyName));

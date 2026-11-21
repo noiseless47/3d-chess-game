@@ -287,7 +287,7 @@ public class EditorExploderObject : UnityEditor.Editor
             EditorExploderUtils.Separator("Fragment Audio", 20);
             EditorGUILayout.Space();
 
-            var fragment = GameObject.FindObjectOfType<Fragment>();
+            var fragment = UnityEngine.Object.FindAnyObjectByType<Fragment>();
 
             if (fragment && fragment.GetComponent<AudioSource>())
             {

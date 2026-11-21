@@ -45,7 +45,7 @@ namespace IL3DN
             //base.OnInspectorGUI();
             if (GUILayout.Button("Load Materials"))
             {
-                Renderer[] allRenderers = FindObjectsOfType<Renderer>();
+                Renderer[] allRenderers = UnityEngine.Object.FindObjectsByType<Renderer>();
                 foreach (Renderer rend in allRenderers)
                 {
                     foreach (Material mat in rend.sharedMaterials)

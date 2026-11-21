@@ -22,9 +22,9 @@ namespace Exploder
 
                 if (instance == null)
                 {
-                    instance = (T)FindObjectOfType(typeof(T));
+                    instance = FindAnyObjectByType<T>();
 
-                    if (FindObjectsOfType(typeof(T)).Length > 1)
+                    if (FindObjectsByType<T>().Length > 1)
                     {
                         UnityEngine.Debug.LogWarning("More than 1 singleton opened!");
                         return instance;

@@ -18,8 +18,8 @@
 
         private static void hierarchyWindowChanged()
         {
-            effectsScript = FindObjectOfType<IL3DN_ColorManagerEffects>();
-            texturesScript = FindObjectOfType<IL3DN_ColorManagerTextures>();
+            effectsScript = UnityEngine.Object.FindAnyObjectByType<IL3DN_ColorManagerEffects>();
+            texturesScript = UnityEngine.Object.FindAnyObjectByType<IL3DN_ColorManagerTextures>();
             if (texturesScript != null)
             {
                 texturesScript.Refresh();

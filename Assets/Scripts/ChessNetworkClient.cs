@@ -30,15 +30,23 @@ public class ChessNetworkClient : MonoBehaviour
     /// <summary>
     /// Create a new game on the server
     /// </summary>
-    public void CreateGame(Action<string> onGameCreated)
+    public void CreateGame(Action<string> onGameCreated, float clockSeconds = 600f, int incrementSeconds = 0)
     {
-        StartCoroutine(CreateGameCoroutine(onGameCreated));
+        StartCoroutine(CreateGameCoroutine(onGameCreated, clockSeconds, incrementSeconds));
     }
 
-    private IEnumerator CreateGameCoroutine(Action<string> onGameCreated)
+    private IEnumerator CreateGameCoroutine(Action<string> onGameCreated, float clockSeconds, int incrementSeconds)
     {
-        using (UnityWebRequest request = UnityWebRequest.PostWwwForm($"{serverUrl}/game/create", ""))
+        var createData = new CreateGameRequest
         {
+            clock_seconds = clockSeconds,
+            increment_seconds = incrementSeconds
+        };
+        string jsonData = JsonUtility.ToJson(createData);
+        using (UnityWebRequest request = new UnityWebRequest($"{serverUrl}/game/create", "POST"))
+        {
+            request.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(jsonData));
+            request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Content-Type", "application/json");
             yield return request.SendWebRequest();
 
@@ -261,6 +269,7 @@ public class ChessNetworkClient : MonoBehaviour
     {
         var endData = new EndGameRequest
         {
+            player_id = playerId,
             winner = winner,
             reason = reason
         };
@@ -323,6 +332,13 @@ public class ChessNetworkClient : MonoBehaviour
 // ==================== DATA STRUCTURES ====================
 
 [System.Serializable]
+public class CreateGameRequest
+{
+    public float clock_seconds;
+    public int increment_seconds;
+}
+
+[System.Serializable]
 public class CreateGameResponse
 {
     public bool success;
@@ -349,6 +365,7 @@ public class MoveRequest
 [System.Serializable]
 public class EndGameRequest
 {
+    public string player_id;
     public string winner;
     public string reason;
 }
@@ -365,6 +382,10 @@ public class GameStateData
     public string winner;
     public string reason;
     public int move_count;
+    public float white_time_seconds;
+    public float black_time_seconds;
+    public float clock_seconds;
+    public float increment_seconds;
     public MoveEntry[] moves; // server-provided chronological move list
 }
 

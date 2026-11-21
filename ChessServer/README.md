@@ -8,7 +8,7 @@ Unity Client 1 (White) ────┐
 Unity Client 2 (Black) ─────┘
 ```
 
-**Server**: Python Flask (in-memory, single game)
+**Server**: Python Flask (in-memory, multiple game sessions)
 **Communication**: REST API (HTTP requests)
 **Data Flow**: Client → Server → All Clients (via polling)
 
@@ -17,7 +17,7 @@ Unity Client 2 (Black) ─────┘
 ## Server Setup (Python)
 
 ### Prerequisites
-- Python 3.7+
+- Python 3.9+
 - pip
 
 ### Installation
@@ -38,6 +38,8 @@ python app.py
 ```
 
 Server will start on: `http://localhost:5000`
+The port can be changed with the `PORT` environment variable. Use a LAN IP instead of `localhost` when connecting from another computer.
+Each game starts with a server-enforced 10-minute clock per side and no increment. The server settles flag fall while serving the clients' regular state polls and includes both remaining times in the state response.
 
 ### Server Architecture
 
@@ -109,7 +111,7 @@ POST /game/{game_id}/end
 Body: { winner, reason }
 Response: { success, game_state }
 ```
-Finish a game with winner and reason (checkmate, resignation, timeout, draw).
+Clients can submit resignation, timeout, or draw results. Checkmate and position-based draws are determined from the legal move history by the server; clients cannot declare them in advance. Legacy requests may omit `player_id`; the field is an identifier, not authentication.
 
 ### 6. Delete Game
 ```
@@ -160,7 +162,7 @@ MakeMove(from: "e2", to: "e4", promotion: null,
 GetGameState(onStateReceived: (state) => { ... });
 
 // End the game
-EndGame(winner: "white", reason: "checkmate");
+EndGame(winner: "black", reason: "resignation");
 
 // Delete game from server
 DeleteGame();
@@ -199,16 +201,17 @@ client.OnError += (error) => {
 
 ### Play Phase
 1. **Client 1 moves** - `POST /game/abc123/move` with `{player_id: "p1", from: "e2", to: "e4"}`
-2. **Server validates** - Turn check, move format verification
+2. **Server validates** - Player, turn, square notation, and chess move legality
 3. **Server broadcasts** - Game state updated in memory
 4. **Client 2 polls** - `GET /game/abc123/state` → sees new move
 5. **Client 2 responds** - Repeat
 
 ### End Phase
-1. **Checkmate/Draw detected** - One client calls `EndGame()`
-2. **Server marks game finished** - Sets winner and reason
-3. **Both clients see result** - Via polling or direct call
-4. **Cleanup** - Optional `DELETE /game/abc123/delete`
+1. **Checkmate/board draw detected** - The server derives results from the authoritative position.
+2. **Resignation/agreed draw/timeout** - A client may submit an end request. Older requests without `player_id` remain accepted for compatibility.
+3. **Server marks game finished** - Sets winner and reason
+4. **Both clients see result** - Via polling or direct call
+5. **Cleanup** - Optional `DELETE /game/abc123/delete`
 
 ---
 
@@ -244,10 +247,7 @@ client.OnError += (error) => {
 ## Configuration
 
 ### Server Configuration
-Edit `app.py`:
-```python
-app.run(debug=True, host='0.0.0.0', port=5000)
-```
+The server binds to `0.0.0.0` on port `5000` by default with debug mode disabled. Set the `PORT` environment variable to use another port.
 
 ### Client Configuration
 In Unity Inspector:
@@ -270,7 +270,7 @@ To optimize: Consider WebSocket upgrade later.
 ### Error Handling
 - Network timeout: 60s (Unity default)
 - Invalid moves: Rejected by server with error message
-- Disconnection: Clients can rejoin with same game_id
+- Disconnection: A client can rejoin the same color using its existing player ID and game ID. Sessions are in memory and are lost when the server restarts.
 
 ### Latency Assumptions
 - LAN: ~10-50ms
@@ -310,8 +310,9 @@ kill -9 <PID>
 ## Next Steps (Optional Enhancements)
 
 1. **WebSocket Support** - Real-time updates instead of polling
-2. **Move Validation** - Integrate with ChessBoard.cs validation
-3. **Database** - Persist games beyond server restart
-4. **Authentication** - Player login system
-5. **Multiple Games** - Support more than one game simultaneously
-6. **AI Integration** - AI player support in networked mode
+2. **Persistent storage** - Save games beyond server restart
+3. **Authentication** - Replace player IDs with credentials or signed session tokens before public deployment
+4. **Multiple-game discovery/UI** - Help players find and join open sessions
+5. **AI Integration** - AI player support in networked mode
+
+The server has no account system; player IDs are identifiers rather than authentication. Keep it on a trusted network.

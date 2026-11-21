@@ -2,6 +2,8 @@
 
 All responses are in JSON format.
 
+Each `game_state` also includes `white_time_seconds` and `black_time_seconds`. Each side starts with 600 seconds; the server enforces the clock and settles flag fall when clients poll game state.
+
 ## 1. Create Game
 
 **Request:**
@@ -184,7 +186,7 @@ GET http://localhost:5000/game/a1b2c3d4/state
     "game_id": "a1b2c3d4",
     "white_player_id": "player_001",
     "black_player_id": "player_002",
-    "board_state": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+    "board_state": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
     "current_turn": "black",
     "game_status": "active",
     "winner": null,
@@ -216,13 +218,16 @@ GET http://localhost:5000/game/a1b2c3d4/state
 
 ## 5. End Game
 
+Checkmate and board-based draws are recorded automatically after a legal move. Client requests are for resignation, timeout, and agreed draw. `player_id` is optional for older clients; it is an identifier, not authentication.
+
 **Request:**
 ```
 POST http://localhost:5000/game/a1b2c3d4/end
 Content-Type: application/json
 Body: {
-  "winner": "white",
-  "reason": "checkmate"
+  "player_id": "player_001",
+  "winner": "black",
+  "reason": "resignation"
 }
 ```
 
@@ -234,11 +239,11 @@ Body: {
     "game_id": "a1b2c3d4",
     "white_player_id": "player_001",
     "black_player_id": "player_002",
-    "board_state": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+    "board_state": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
     "current_turn": "black",
     "game_status": "finished",
-    "winner": "white",
-    "reason": "checkmate",
+    "winner": "black",
+    "reason": "resignation",
     "move_count": 1,
     "moves": [...]
   }
@@ -249,7 +254,7 @@ Body: {
 ```json
 {
   "success": false,
-  "error": "Missing winner or reason"
+  "error": "winner and reason are required"
 }
 ```
 
@@ -377,7 +382,8 @@ Each move in the `moves` array contains:
   "from": "e2",
   "to": "e4",
   "promotion": null,
-  "move_number": 1
+  "move_number": 1,
+  "san": "e4"
 }
 ```
 

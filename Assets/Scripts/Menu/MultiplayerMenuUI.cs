@@ -99,8 +99,9 @@ public class MultiplayerMenuUI : MonoBehaviour
         
         if (mainMenu != null)
         {
-            // Tell main menu to show color selection for host
-            mainMenu.ShowColorSelectionForMultiplayer(isHost: true);
+            // Hosts choose a clock before a room is created; joining players use
+            // the time control selected by the host.
+            mainMenu.BeginOnlineHostTimeSelection();
         }
         
         HideAllPanels();

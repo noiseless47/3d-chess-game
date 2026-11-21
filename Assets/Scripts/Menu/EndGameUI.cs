@@ -20,8 +20,13 @@ public class EndGameUI : MonoBehaviour {
 
     public void EndGameNull()
     {
+        EndGameDraw("Stalemate");
+    }
+
+    public void EndGameDraw(string result)
+    {
         EndGameMenu.SetActive(true);
-        _WinText.text = "Stalemate";
+        _WinText.text = result;
     }
     
     public void EndGameWin(ChessColor color)

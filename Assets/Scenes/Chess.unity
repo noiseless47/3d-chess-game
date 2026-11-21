@@ -211938,7 +211938,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 60
+    FieldOfView: 72
     OrthographicSize: 5
     NearClipPlane: 0.001
     FarClipPlane: 1000
@@ -1028074,7 +1028074,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 60
+    FieldOfView: 72
     OrthographicSize: 5
     NearClipPlane: 0.001
     FarClipPlane: 1000
