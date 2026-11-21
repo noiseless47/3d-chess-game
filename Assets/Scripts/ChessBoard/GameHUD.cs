@@ -46,6 +46,8 @@ public sealed class GameHUD : MonoBehaviour
     private string _timeControlLabel;
     private GameObject _settingsOverlay;
     private Button _settingsGearButton;
+    private Button _quitToMenuButton;
+    private TMP_Text _quitToMenuLabel;
     private static Sprite _gearSprite;
     private static Sprite _circleSprite;
     private static Sprite _settingsRoundedSprite;
@@ -76,6 +78,8 @@ public sealed class GameHUD : MonoBehaviour
         _refreshIn = 0f;
         CloseSettings();
         ClearCapturedPieces();
+        if (_quitToMenuButton != null)
+            _quitToMenuButton.gameObject.SetActive(false);
         SetFramedLayout(true);
         _root.transform.SetAsLastSibling();
         _root.gameObject.SetActive(true);
@@ -155,6 +159,8 @@ public sealed class GameHUD : MonoBehaviour
     {
         _finished = true;
         _resultText = result;
+        if (_quitToMenuButton != null)
+            _quitToMenuButton.gameObject.SetActive(true);
         RefreshLabels();
     }
 
@@ -162,6 +168,8 @@ public sealed class GameHUD : MonoBehaviour
     {
         _matchStarted = false;
         CloseSettings();
+        if (_quitToMenuButton != null)
+            _quitToMenuButton.gameObject.SetActive(false);
         SetFramedLayout(false);
         if (_root != null)
             _root.gameObject.SetActive(false);
@@ -189,15 +197,14 @@ public sealed class GameHUD : MonoBehaviour
             _settingsOverlay.SetActive(false);
     }
 
-    public void AddCapturedPiece(ChessColor capturerColor, ChessColor capturedColor, ChessType type)
+    public void AddCapturedPiece(ChessColor capturedColor, ChessType type)
     {
-        if (capturerColor != ChessColor.White && capturerColor != ChessColor.Black)
+        if (capturedColor != ChessColor.White && capturedColor != ChessColor.Black)
             return;
 
         bool capturedWhitePiece = capturedColor == ChessColor.White;
-        bool whiteCaptured = capturerColor == ChessColor.White;
-        List<Image> icons = whiteCaptured ? _whiteCaptureIcons : _blackCaptureIcons;
-        RectTransform grid = whiteCaptured ? _whiteCaptureGrid : _blackCaptureGrid;
+        List<Image> icons = capturedWhitePiece ? _blackCaptureIcons : _whiteCaptureIcons;
+        RectTransform grid = capturedWhitePiece ? _blackCaptureGrid : _whiteCaptureGrid;
         if (icons == null || grid == null)
             return;
 
@@ -213,9 +220,6 @@ public sealed class GameHUD : MonoBehaviour
         // enough breathing room for tall pieces and prevents their crowns being clipped.
         rect.anchoredPosition = new Vector2(22f + (slot % 2) * 28f, -50f - (slot / 2) * 29f);
         rect.sizeDelta = new Vector2(18f, 22f);
-        // UI sprites in this generated atlas are authored from a top-origin drawing
-        // grid, while Unity's UI image UVs display the texture bottom-origin.
-        rect.localScale = new Vector3(1f, -1f, 1f);
         icon.sprite = CapturedPieceSprite(type);
         icon.color = capturedWhitePiece ? WarmWhite : new Color(0.60f, 0.63f, 0.62f, 1f);
         icon.preserveAspect = true;
@@ -414,6 +418,7 @@ public sealed class GameHUD : MonoBehaviour
         CreateClockCard("White Clock Card", _root, false, WarmWhite, out _whiteLabel, out _whiteClock);
         CreateClockCard("Black Clock Card", _root, true, MutedText, out _blackLabel, out _blackClock);
         CreateCenterStatus(_root);
+        CreateEndGameMenuButton(_root);
         CreateSettingsPopup(_root);
         _root.gameObject.SetActive(false);
     }
@@ -778,13 +783,41 @@ public sealed class GameHUD : MonoBehaviour
         status.anchorMax = status.anchorMin;
         status.pivot = new Vector2(0.5f, 1f);
         status.anchoredPosition = new Vector2(0f, -8f);
-        status.sizeDelta = new Vector2(320f, 44f);
+        status.sizeDelta = new Vector2(900f, 38f);
 
         _turnText = CreateText("Move Status", status, Vector2.zero, Vector2.one,
-            new Vector2(4f, 22f), new Vector2(-4f, -1f), 7.2f, TextAlignmentOptions.Center, WarmWhite, true);
+            new Vector2(4f, 0f), new Vector2(-520f, 0f), 7.2f, TextAlignmentOptions.Right, WarmWhite, true);
         _timeControlText = CreateText("Time Control", status, Vector2.zero, Vector2.one,
-            new Vector2(4f, 1f), new Vector2(-4f, -20f), 5.5f, TextAlignmentOptions.Center, MutedText, false);
+            new Vector2(300f, 0f), new Vector2(-190f, 0f), 8f, TextAlignmentOptions.Center, WarmWhite, true);
         _timeControlText.text = _timeControlLabel ?? string.Empty;
+    }
+
+    private void CreateEndGameMenuButton(RectTransform parent)
+    {
+        var buttonObject = new GameObject("End Game Quit To Menu Button",
+            typeof(RectTransform), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(parent, false);
+        buttonObject.layer = parent.gameObject.layer;
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(1f, 1f);
+        rect.anchoredPosition = new Vector2(-104f, -10f);
+        rect.sizeDelta = new Vector2(174f, 32f);
+
+        Image image = buttonObject.GetComponent<Image>();
+        image.sprite = SettingsRoundedSprite;
+        image.type = Image.Type.Sliced;
+        image.color = Color.white;
+        Button button = buttonObject.GetComponent<Button>();
+        button.targetGraphic = image;
+        ConfigureSettingsButton(button);
+        _quitToMenuLabel = CreateText("End Game Quit To Menu Label", rect, Vector2.zero, Vector2.one,
+            new Vector2(6f, 2f), new Vector2(-6f, -2f), 11f,
+            TextAlignmentOptions.Center, WarmWhite, true);
+        _quitToMenuLabel.text = "QUIT TO MENU";
+        button.onClick.AddListener(() => OnQuitToMainMenuRequested?.Invoke());
+        _quitToMenuButton = button;
+        _quitToMenuButton.gameObject.SetActive(false);
     }
 
     private static RectTransform CreatePanel(string name, RectTransform parent)

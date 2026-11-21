@@ -25,14 +25,18 @@ public class EndGameUI : MonoBehaviour {
 
     public void EndGameDraw(string result)
     {
-        EndGameMenu.SetActive(true);
-        _WinText.text = result;
+        if (EndGameMenu != null)
+            EndGameMenu.SetActive(false);
+        if (_WinText != null)
+            _WinText.text = result;
     }
     
     public void EndGameWin(ChessColor color)
     {
-        EndGameMenu.SetActive(true);
-        _WinText.text = color == ChessColor.White ? "White Wins!" : "Black Wins!";
+        if (EndGameMenu != null)
+            EndGameMenu.SetActive(false);
+        if (_WinText != null)
+            _WinText.text = color == ChessColor.White ? "White Wins!" : "Black Wins!";
     }
     
     public void RestartGame()

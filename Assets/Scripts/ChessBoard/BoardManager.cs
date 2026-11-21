@@ -414,7 +414,7 @@ public class BoardManager : MonoBehaviour{
     {
         if (move?.EatenPiece == null || move.EatenPiece.Type == ChessType.None)
             return;
-        _gameHUD?.AddCapturedPiece(move.Piece.Color, move.EatenPiece.Color, move.EatenPiece.Type);
+        _gameHUD?.AddCapturedPiece(move.EatenPiece.Color, move.EatenPiece.Type);
     }
 
     private void QueuePromotionVisual(Piece piece, ChessType promotionType)
