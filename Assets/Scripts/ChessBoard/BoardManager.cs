@@ -64,6 +64,7 @@ public class BoardManager : MonoBehaviour{
         _gameHUD.Initialize(_chessBoard, startingClockMinutes);
         _gameHUD.OnFlagFall += HandleClockExpired;
         _gameHUD.OnBoardViewToggleRequested += SwapCam;
+        _gameHUD.OnQuitToMainMenuRequested += ReturnToMainMenu;
         
         _map = new Dictionary<Piece, GameObject>(32);
 
@@ -91,6 +92,13 @@ public class BoardManager : MonoBehaviour{
     {
         if (whiteCam != null)
             whiteCam.SetActive(!whiteCam.activeInHierarchy);
+    }
+
+    private void ReturnToMainMenu()
+    {
+        MainMenuScpirt menu = FindAnyObjectByType<MainMenuScpirt>();
+        if (menu != null)
+            menu.BackToMenu();
     }
 
     public void RestartGame()
@@ -406,7 +414,7 @@ public class BoardManager : MonoBehaviour{
     {
         if (move?.EatenPiece == null || move.EatenPiece.Type == ChessType.None)
             return;
-        _gameHUD?.AddCapturedPiece(move.EatenPiece.Color, move.EatenPiece.Type);
+        _gameHUD?.AddCapturedPiece(move.Piece.Color, move.EatenPiece.Color, move.EatenPiece.Type);
     }
 
     private void QueuePromotionVisual(Piece piece, ChessType promotionType)

@@ -16,6 +16,7 @@ public sealed class GameHUD : MonoBehaviour
 
     public event Action<ChessColor> OnFlagFall;
     public event Action OnBoardViewToggleRequested;
+    public event Action OnQuitToMainMenuRequested;
 
     private RectTransform _root;
     private TMP_Text _whiteClock;
@@ -188,11 +189,15 @@ public sealed class GameHUD : MonoBehaviour
             _settingsOverlay.SetActive(false);
     }
 
-    public void AddCapturedPiece(ChessColor capturedColor, ChessType type)
+    public void AddCapturedPiece(ChessColor capturerColor, ChessColor capturedColor, ChessType type)
     {
+        if (capturerColor != ChessColor.White && capturerColor != ChessColor.Black)
+            return;
+
         bool capturedWhitePiece = capturedColor == ChessColor.White;
-        List<Image> icons = capturedWhitePiece ? _blackCaptureIcons : _whiteCaptureIcons;
-        RectTransform grid = capturedWhitePiece ? _blackCaptureGrid : _whiteCaptureGrid;
+        bool whiteCaptured = capturerColor == ChessColor.White;
+        List<Image> icons = whiteCaptured ? _whiteCaptureIcons : _blackCaptureIcons;
+        RectTransform grid = whiteCaptured ? _whiteCaptureGrid : _blackCaptureGrid;
         if (icons == null || grid == null)
             return;
 
@@ -473,7 +478,7 @@ public sealed class GameHUD : MonoBehaviour
         panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
         panel.pivot = new Vector2(0.5f, 0.5f);
         panel.anchoredPosition = Vector2.zero;
-        panel.sizeDelta = new Vector2(430f, 350f);
+        panel.sizeDelta = new Vector2(370f, 320f);
         Image panelImage = panelObject.GetComponent<Image>();
         panelImage.color = SettingsSurface;
         panelImage.raycastTarget = true;
@@ -481,11 +486,11 @@ public sealed class GameHUD : MonoBehaviour
         panelOutline.effectColor = new Color(0.36f, 0.27f, 0.18f, 0.75f);
         panelOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
-        CreateText("Settings Title", panel, new Vector2(0.06f, 0.80f), new Vector2(0.94f, 0.96f),
+        CreateText("Settings Title", panel, new Vector2(0.06f, 0.81f), new Vector2(0.94f, 0.96f),
             Vector2.zero, Vector2.zero, 25f, TextAlignmentOptions.Center, WarmWhite, true).text = "SETTINGS";
-        CreateText("Settings Subtitle", panel, new Vector2(0.06f, 0.72f), new Vector2(0.94f, 0.82f),
+        CreateText("Settings Subtitle", panel, new Vector2(0.06f, 0.72f), new Vector2(0.94f, 0.81f),
             Vector2.zero, Vector2.zero, 10f, TextAlignmentOptions.Center, MutedText, false).text = "MATCH PREFERENCES";
-        CreateText("Volume Label", panel, new Vector2(0.10f, 0.59f), new Vector2(0.90f, 0.68f),
+        CreateText("Volume Label", panel, new Vector2(0.10f, 0.61f), new Vector2(0.90f, 0.70f),
             Vector2.zero, Vector2.zero, 12f, TextAlignmentOptions.Left, WarmWhite, true).text = "MASTER VOLUME";
 
         var volumeObject = new GameObject("Master Volume Slider", typeof(RectTransform), typeof(Slider));
@@ -493,8 +498,8 @@ public sealed class GameHUD : MonoBehaviour
         RectTransform volumeRect = volumeObject.GetComponent<RectTransform>();
         volumeRect.anchorMin = volumeRect.anchorMax = new Vector2(0.5f, 0.5f);
         volumeRect.pivot = new Vector2(0.5f, 0.5f);
-        volumeRect.anchoredPosition = new Vector2(0f, 66f);
-        volumeRect.sizeDelta = new Vector2(330f, 22f);
+        volumeRect.anchoredPosition = new Vector2(0f, 34f);
+        volumeRect.sizeDelta = new Vector2(290f, 20f);
         var trackObject = new GameObject("Volume Track", typeof(RectTransform), typeof(Image));
         trackObject.transform.SetParent(volumeObject.transform, false);
         RectTransform trackRect = trackObject.GetComponent<RectTransform>();
@@ -511,13 +516,14 @@ public sealed class GameHUD : MonoBehaviour
         RectTransform fillAreaRect = fillAreaObject.GetComponent<RectTransform>();
         fillAreaRect.anchorMin = new Vector2(0f, 0.35f);
         fillAreaRect.anchorMax = new Vector2(1f, 0.65f);
-        fillAreaRect.offsetMin = Vector2.zero;
-        fillAreaRect.offsetMax = Vector2.zero;
+        fillAreaRect.offsetMin = new Vector2(8f, 0f);
+        fillAreaRect.offsetMax = new Vector2(-8f, 0f);
         var fillObject = new GameObject("Volume Fill", typeof(RectTransform), typeof(Image));
         fillObject.transform.SetParent(fillAreaObject.transform, false);
         RectTransform fillRect = fillObject.GetComponent<RectTransform>();
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
+        fillRect.anchorMin = new Vector2(0f, 0f);
+        fillRect.anchorMax = new Vector2(0f, 1f);
+        fillRect.pivot = new Vector2(0f, 0.5f);
         fillRect.offsetMin = Vector2.zero;
         fillRect.offsetMax = Vector2.zero;
         fillObject.GetComponent<Image>().color = new Color(0.69f, 0.54f, 0.34f, 1f);
@@ -525,10 +531,10 @@ public sealed class GameHUD : MonoBehaviour
         var handleAreaObject = new GameObject("Volume Handle Area", typeof(RectTransform));
         handleAreaObject.transform.SetParent(volumeObject.transform, false);
         RectTransform handleAreaRect = handleAreaObject.GetComponent<RectTransform>();
-        handleAreaRect.anchorMin = Vector2.zero;
-        handleAreaRect.anchorMax = Vector2.one;
-        handleAreaRect.offsetMin = Vector2.zero;
-        handleAreaRect.offsetMax = Vector2.zero;
+        handleAreaRect.anchorMin = new Vector2(0f, 0f);
+        handleAreaRect.anchorMax = new Vector2(1f, 1f);
+        handleAreaRect.offsetMin = new Vector2(8f, 0f);
+        handleAreaRect.offsetMax = new Vector2(-8f, 0f);
         var handleObject = new GameObject("Volume Handle", typeof(RectTransform), typeof(Image));
         handleObject.transform.SetParent(handleAreaObject.transform, false);
         RectTransform handleRect = handleObject.GetComponent<RectTransform>();
@@ -546,20 +552,13 @@ public sealed class GameHUD : MonoBehaviour
         volumeSlider.value = AudioListener.volume;
         volumeSlider.onValueChanged.AddListener(value => AudioListener.volume = value);
 
-        Button flipView = CreateSettingsActionButton(panel, "FLIP BOARD VIEW", new Vector2(0f, 13f),
-            new Vector2(300f, 44f));
+        Button flipView = CreateSettingsActionButton(panel, "FLIP BOARD VIEW", new Vector2(0f, -15f),
+            new Vector2(286f, 42f));
         flipView.onClick.AddListener(() => OnBoardViewToggleRequested?.Invoke());
-        Button fullscreen = CreateSettingsActionButton(panel,
-            Screen.fullScreen ? "FULLSCREEN: ON" : "FULLSCREEN: OFF", new Vector2(0f, -42f),
-            new Vector2(300f, 44f));
-        TMP_Text fullscreenLabel = fullscreen.GetComponentInChildren<TMP_Text>();
-        fullscreen.onClick.AddListener(() =>
-        {
-            Screen.fullScreen = !Screen.fullScreen;
-            if (fullscreenLabel != null)
-                fullscreenLabel.text = Screen.fullScreen ? "FULLSCREEN: ON" : "FULLSCREEN: OFF";
-        });
-        Button close = CreateSettingsActionButton(panel, "DONE", new Vector2(0f, -124f),
+        Button quitToMenu = CreateSettingsActionButton(panel, "QUIT TO MAIN MENU", new Vector2(0f, -69f),
+            new Vector2(286f, 42f));
+        quitToMenu.onClick.AddListener(() => OnQuitToMainMenuRequested?.Invoke());
+        Button close = CreateSettingsActionButton(panel, "DONE", new Vector2(0f, -128f),
             new Vector2(150f, 38f));
         close.onClick.AddListener(CloseSettings);
 

@@ -154,6 +154,8 @@ public class MainMenuScpirt : MonoBehaviour {
     public void BackToMenu()
     {
         pauseMenu.SetActive(false);
+        boardManager.playing = false;
+        boardManager.SetMatchHUDVisible(false);
         boardManager.menuCam.SetActive(true);
         boardManager.GetComponent<AudioSource>().Stop();
         GetComponent<AudioSource>().Play();
