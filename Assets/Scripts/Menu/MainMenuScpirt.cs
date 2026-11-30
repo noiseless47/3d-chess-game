@@ -572,30 +572,6 @@ public class MainMenuScpirt : MonoBehaviour {
                 if (!visited.Add(button))
                     continue;
                 ApplyButtonSurface(button, true);
-                UnityEngine.UI.Text legacyLabel = button.GetComponentInChildren<UnityEngine.UI.Text>(true);
-                TMP_Text tmpLabel = button.GetComponentInChildren<TMP_Text>(true);
-                if (legacyLabel != null && !string.IsNullOrWhiteSpace(legacyLabel.text) &&
-                    (tmpLabel == null || string.IsNullOrWhiteSpace(tmpLabel.text)))
-                {
-                    tmpLabel = CreateButtonTmpLabel(legacyLabel);
-                    // Keep the source intact until its TMP replacement exists and is fully configured.
-                    legacyLabel.enabled = false;
-                }
-                if (tmpLabel != null)
-                    StyleTmpLabel(tmpLabel);
-            }
-
-            foreach (UnityEngine.UI.Text legacyText in root.GetComponentsInChildren<UnityEngine.UI.Text>(true))
-            {
-                if (legacyText == null || legacyText.GetComponentInParent<InputField>(true) != null)
-                    continue;
-                if (legacyText.GetComponentInParent<Button>(true) != null ||
-                    string.IsNullOrWhiteSpace(legacyText.text))
-                    continue;
-
-                TMP_Text replacement = CreateMenuTmpReplacement(legacyText);
-                if (replacement != null)
-                    legacyText.enabled = false;
             }
 
             foreach (TMP_Text label in root.GetComponentsInChildren<TMP_Text>(true))
@@ -604,45 +580,6 @@ public class MainMenuScpirt : MonoBehaviour {
                     StyleTmpLabel(label, IsLargePageTitle(label) ? MenuPageTitleFontSize : 13f);
             }
         }
-    }
-
-    private TMP_Text CreateButtonTmpLabel(UnityEngine.UI.Text source)
-    {
-        TMP_Text replacement = CreateMenuTmpReplacement(source, "Styled Button Label");
-        if (replacement == null)
-            return null;
-        StyleTmpLabel(replacement);
-        return replacement;
-    }
-
-    private TMP_Text CreateMenuTmpReplacement(UnityEngine.UI.Text source, string objectName = "TMP Replacement")
-    {
-        if (source == null)
-            return null;
-        var labelObject = new GameObject(objectName, typeof(RectTransform), typeof(TextMeshProUGUI));
-        labelObject.transform.SetParent(source.transform.parent, false);
-        labelObject.layer = source.gameObject.layer;
-        RectTransform rect = labelObject.GetComponent<RectTransform>();
-        RectTransform sourceRect = source.rectTransform;
-        rect.anchorMin = sourceRect.anchorMin;
-        rect.anchorMax = sourceRect.anchorMax;
-        rect.pivot = sourceRect.pivot;
-        rect.anchoredPosition = sourceRect.anchoredPosition;
-        rect.sizeDelta = sourceRect.sizeDelta;
-        rect.offsetMin = sourceRect.offsetMin;
-        rect.offsetMax = sourceRect.offsetMax;
-
-        TMP_Text label = labelObject.GetComponent<TextMeshProUGUI>();
-        label.font = _menuFont != null ? _menuFont : TMP_Settings.defaultFontAsset;
-        label.text = source.text;
-        label.fontSize = 13f;
-        label.fontStyle = FontStyles.Bold;
-        label.alignment = TextAlignmentOptions.Center;
-        label.color = Ivory;
-        label.textWrappingMode = TextWrappingModes.NoWrap;
-        label.overflowMode = TextOverflowModes.Truncate;
-        label.raycastTarget = false;
-        return label;
     }
 
     private static bool IsLargePageTitle(TMP_Text label)
